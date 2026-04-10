@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UPS Claims Dashboard — Oxiline</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; background: #FAFBFC; color: #1A1A2E; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: #DEE2E6; border-radius: 3px; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .header { background: linear-gradient(135deg, #1A1A2E 0%, #16213E 50%, #0F3460 100%); padding: 28px 32px 24px; color: #fff; }
+    .header-inner { max-width: 1200px; margin: 0 auto; }
+    .header-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+    .header h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }
+    .header p { font-size: 14px; color: rgba(255,255,255,0.6); }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 24px; }
+    .stat-card { background: rgba(255,255,255,0.08); border-radius: 12px; padding: 16px 20px; border: 1px solid rgba(255,255,255,0.08); }
+    .stat-label { font-size: 11px; color: rgba(255,255,255,0.5); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+    .stat-value { font-size: 28px; font-weight: 700; margin-top: 6px; font-family: 'DM Mono', monospace; }
+
+    .mode-toggle { display: flex; background: rgba(255,255,255,0.1); border-radius: 8px; padding: 3px; }
+    .mode-btn { padding: 8px 18px; border-radius: 6px; border: none; font-weight: 600; font-size: 12px; cursor: pointer; transition: all 0.2s; font-family: 'DM Sans', sans-serif; text-transform: uppercase; letter-spacing: 0.5px; }
+    .mode-btn.active { background: #fff; color: #1A1A2E; }
+    .mode-btn:not(.active) { background: transparent; color: rgba(255,255,255,0.7); }
+
+    .controls { display: flex; gap: 10px; align-items: center; }
+    .refresh-btn { padding: 10px 20px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.1); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; font-family: 'DM Sans', sans-serif; }
+    .refresh-btn.loading { animation: pulse 1s infinite; }
+
+    .main { max-width: 1200px; margin: 0 auto; padding: 24px 32px; }
+
+    .api-banner { border-radius: 10px; padding: 14px 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+    .api-banner.success { background: #D1E7DD; border: 1px solid #A3CFBB; color: #0F5132; }
+    .api-banner.warning { background: #FFF3CD; border: 1px solid #FFE69C; color: #856404; }
+    .api-banner.error { background: #F8D7DA; border: 1px solid #F5C2C7; color: #842029; }
+
+    .filter-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+    .filter-btns { display: flex; gap: 8px; }
+    .filter-btn { padding: 8px 16px; border-radius: 8px; border: 1px solid #E9ECEF; background: #fff; color: #495057; font-weight: 600; font-size: 12px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.15s; }
+    .filter-btn.active { border-color: #1A1A2E; background: #1A1A2E; color: #fff; }
+    .search-input { padding: 9px 16px; border-radius: 8px; border: 1px solid #DEE2E6; font-size: 13px; width: 260px; font-family: 'DM Sans', sans-serif; }
+    .bulk-btn { padding: 9px 20px; border-radius: 8px; border: none; background: linear-gradient(135deg, #1A1A2E, #0F3460); color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; font-family: 'DM Sans', sans-serif; white-space: nowrap; }
+
+    .table-container { background: #fff; border-radius: 12px; border: 1px solid #E9ECEF; overflow: hidden; }
+    .table-header { display: grid; grid-template-columns: 40px 1fr 1fr 140px 100px 90px 100px 44px; padding: 12px 20px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #ADB5BD; border-bottom: 1px solid #E9ECEF; background: #FAFBFC; }
+    .table-row { display: grid; grid-template-columns: 40px 1fr 1fr 140px 100px 90px 100px 44px; align-items: center; padding: 14px 20px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #F0F0F0; transition: background 0.15s; }
+    .table-row:hover { background: #F8F9FA; }
+    .table-row.selected { background: #F0F4FF; }
+
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+    .badge-intransit { background: #FFF3CD; color: #856404; border: 1px solid #FFE69C; }
+    .badge-exception { background: #F8D7DA; color: #842029; border: 1px solid #F5C2C7; }
+    .badge-returned { background: #E2D9F3; color: #432874; border: 1px solid #C8B6E2; }
+    .badge-delivered { background: #D1E7DD; color: #0F5132; border: 1px solid #A3CFBB; }
+    .badge-claimed { background: #CFE2FF; color: #084298; border: 1px solid #9EC5FE; }
+
+    .days-pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+    .days-critical { background: #F8D7DA; color: #842029; }
+    .days-warning { background: #FFF3CD; color: #856404; }
+    .days-ok { background: #D1E7DD; color: #0F5132; }
+
+    .claim-btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #1A1A2E; background: transparent; color: #1A1A2E; font-weight: 600; font-size: 11px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.15s; }
+    .claim-btn:hover { background: #1A1A2E; color: #fff; }
+
+    .expand-detail { padding: 0 20px 20px 60px; animation: fadeIn 0.2s ease; }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+    .detail-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #ADB5BD; margin-bottom: 6px; }
+
+    .empty-state { padding: 60px; text-align: center; color: #ADB5BD; }
+    .footer-bar { margin-top: 20px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #ADB5BD; }
+
+    /* Modal */
+    .modal-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+    .modal { background: #fff; border-radius: 16px; width: 90%; max-width: 640px; max-height: 90vh; overflow: auto; box-shadow: 0 24px 80px rgba(0,0,0,0.2); }
+    .modal-header { padding: 24px 28px 16px; border-bottom: 1px solid #E9ECEF; display: flex; justify-content: space-between; align-items: center; }
+    .modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: #6C757D; }
+    .modal-body { padding: 20px 28px 28px; }
+    .info-card { background: #F8F9FA; border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+    .info-card-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6C757D; margin-bottom: 10px; }
+
+    .claim-type-btns { display: flex; gap: 10px; }
+    .claim-type-btn { flex: 1; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.15s; }
+    .claim-type-btn.active { border: 2px solid #1A1A2E; background: #F0F0FF; }
+    .claim-type-btn:not(.active) { border: 1px solid #DEE2E6; background: #fff; }
+
+    .form-label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #495057; }
+    .form-input { width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid #DEE2E6; font-size: 15px; font-weight: 700; font-family: 'DM Mono', monospace; }
+    .form-textarea { width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid #DEE2E6; font-size: 13px; font-family: 'DM Sans', sans-serif; resize: vertical; }
+    .submit-btn { width: 100%; padding: 14px; border-radius: 10px; border: none; background: linear-gradient(135deg, #1A1A2E, #16213E); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.2s; }
+    .submit-btn:disabled { background: #6C757D; cursor: not-allowed; }
+    .submit-btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(26,26,46,0.3); }
+
+    .spinner { display: inline-block; width: 40px; height: 40px; border: 3px solid #E9ECEF; border-top-color: #1A1A2E; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 40px auto; }
+
+    @media (max-width: 768px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .table-header, .table-row { grid-template-columns: 32px 1fr 120px 80px 80px; }
+      .table-header > *:nth-child(3), .table-row > *:nth-child(3),
+      .table-header > *:nth-child(8), .table-row > *:nth-child(8) { display: none; }
+      .detail-grid { grid-template-columns: 1fr; }
+      .filter-bar { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-inner">
+      <div class="header-top">
+        <div>
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:4px">
+            <span style="font-size:28px">📦</span>
+            <h1>UPS Claims Dashboard</h1>
+          </div>
+          <p>ShipStation → UPS Tracking → Claim Automation</p>
+        </div>
+        <div class="controls">
+          <div class="mode-toggle">
+            <button class="mode-btn active" data-mode="manual" onclick="setMode('manual')">Review First</button>
+            <button class="mode-btn" data-mode="auto" onclick="setMode('auto')">Auto-Submit</button>
+          </div>
+          <button class="refresh-btn" onclick="loadShipments()" id="refreshBtn">⟳ Refresh</button>
+        </div>
+      </div>
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card"><div class="stat-label">🚨 Flagged Shipments</div><div class="stat-value" id="statFlagged">—</div></div>
+        <div class="stat-card"><div class="stat-label">💰 Total Claim Value</div><div class="stat-value" id="statValue">—</div></div>
+        <div class="stat-card"><div class="stat-label">⚠️ Exceptions</div><div class="stat-value" id="statExceptions">—</div></div>
+        <div class="stat-card"><div class="stat-label">📅 Avg Days in Transit</div><div class="stat-value" id="statAvgDays">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+    <div id="apiBanner"></div>
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <div class="filter-btns" id="filterBtns">
+        <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All <span class="filter-count"></span></button>
+        <button class="filter-btn" data-filter="intransit" onclick="setFilter('intransit')">In Transit <span class="filter-count"></span></button>
+        <button class="filter-btn" data-filter="exception" onclick="setFilter('exception')">Exception <span class="filter-count"></span></button>
+        <button class="filter-btn" data-filter="returned" onclick="setFilter('returned')">Returned <span class="filter-count"></span></button>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <input class="search-input" type="text" placeholder="Search order, tracking, name..." oninput="setSearch(this.value)" id="searchInput">
+        <button class="bulk-btn" id="bulkBtn" style="display:none" onclick="bulkClaim()">File Claims (0)</button>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="table-container">
+      <div class="table-header">
+        <div><input type="checkbox" id="selectAll" onchange="toggleSelectAll()" style="width:16px;height:16px;cursor:pointer;accent-color:#1A1A2E"></div>
+        <div>Order / Tracking</div>
+        <div>Customer</div>
+        <div>Status</div>
+        <div>Value</div>
+        <div style="text-align:center">Days</div>
+        <div>Action</div>
+        <div></div>
+      </div>
+      <div id="tableBody">
+        <div style="padding:40px;text-align:center"><div class="spinner"></div><div style="margin-top:16px;color:#ADB5BD;font-size:14px">Checking API connections...</div></div>
+      </div>
+    </div>
+
+    <div class="footer-bar" id="footerBar"></div>
+  </div>
+</div>
+
+<!-- Claim Modal -->
+<div class="modal-overlay" id="claimModal" style="display:none" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()" id="claimModalContent"></div>
+</div>
+
+<script>
+// ── STATE ───────────────────────────────────────────────────────────
+let state = {
+  shipments: [],
+  filtered: [],
+  selected: new Set(),
+  claimStatuses: {},
+  mode: 'manual',
+  filter: 'all',
+  search: '',
+  loading: false,
+  apiStatus: null,
+};
+
+// ── API CALLS ───────────────────────────────────────────────────────
+const API = window.location.origin;
+
+async function checkAPIStatus() {
+  try {
+    const res = await fetch(`${API}/api/status`);
+    const data = await res.json();
+    state.apiStatus = data;
+    renderAPIBanner(data);
+    return data;
+  } catch (e) {
+    renderAPIBanner({ error: e.message });
+    return null;
+  }
+}
+
+async function loadShipments() {
+  const btn = document.getElementById('refreshBtn');
+  btn.textContent = '⟳ Scanning...';
+  btn.classList.add('loading');
+  state.loading = true;
+
+  try {
+    const res = await fetch(`${API}/api/shipments/flagged?days_back=30&threshold=7`);
+    const data = await res.json();
+
+    if (data.error) {
+      document.getElementById('tableBody').innerHTML = `
+        <div class="empty-state">
+          <div style="font-size:40px;margin-bottom:12px">❌</div>
+          <div style="font-size:15px;font-weight:600">API Error</div>
+          <div style="font-size:13px;margin-top:8px;color:#842029">${data.error}</div>
+        </div>`;
+      return;
+    }
+
+    state.shipments = data.shipments || [];
+    applyFilters();
+    renderStats();
+    renderTable();
+  } catch (e) {
+    document.getElementById('tableBody').innerHTML = `
+      <div class="empty-state">
+        <div style="font-size:40px;margin-bottom:12px">📡</div>
+        <div style="font-size:15px;font-weight:600">Connection Error</div>
+        <div style="font-size:13px;margin-top:8px">Make sure the server is running on port 3001</div>
+      </div>`;
+  } finally {
+    btn.textContent = '⟳ Refresh';
+    btn.classList.remove('loading');
+    state.loading = false;
+  }
+}
+
+async function fileClaim(shipment) {
+  try {
+    const modal = document.getElementById('claimModalContent');
+    const submitBtn = modal.querySelector('.submit-btn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Submitting...';
+
+    const claimType = modal.querySelector('.claim-type-btn.active')?.dataset.type || 'lost';
+    const claimAmount = modal.querySelector('#claimAmount').value;
+    const description = modal.querySelector('#claimDescription').value;
+
+    const res = await fetch(`${API}/api/claims/file`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        trackingNumber: shipment.trackingNumber,
+        shipDate: shipment.shipDate,
+        claimType,
+        claimAmount,
+        description,
+      }),
+    });
+
+    const data = await res.json();
+    state.claimStatuses[shipment.id] = data.success ? 'Claim Filed' : 'Claim Prepared';
+
+    // Show success in modal
+    modal.querySelector('.modal-body').innerHTML = `
+      <div style="text-align:center;padding:20px 0">
+        <div style="font-size:48px;margin-bottom:16px">📋</div>
+        <h3 style="color:#0F5132;margin-bottom:8px">${data.success ? 'Claim Filed with UPS' : 'Claim Prepared'}</h3>
+        <p style="font-size:14px;color:#6C757D;max-width:400px;margin:0 auto 24px">
+          ${data.success
+            ? `Claim #${data.claimNumber} has been submitted to UPS.`
+            : data.manualClaimData
+              ? `Claims API not available. Use the <a href="${data.manualClaimData.portalUrl}" target="_blank" style="color:#0A58CA">UPS Claims Portal</a> to submit manually.`
+              : 'The claim data has been prepared for submission.'
+          }
+        </p>
+        <div style="background:#F0FFF4;border:1px solid #A3CFBB;border-radius:10px;padding:16px;text-align:left;font-size:13px;font-family:monospace">
+          <div><strong>Claim Type:</strong> ${claimType === 'lost' ? 'Lost Package' : 'Damaged Package'}</div>
+          <div><strong>Amount:</strong> $${parseFloat(claimAmount).toFixed(2)}</div>
+          <div><strong>Tracking:</strong> ${shipment.trackingNumber}</div>
+          ${data.claimNumber ? `<div><strong>Claim #:</strong> ${data.claimNumber}</div>` : ''}
+        </div>
+        <button onclick="closeModal()" style="margin-top:24px;padding:10px 32px;border-radius:8px;border:none;background:#1A1A2E;color:#fff;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif">Done</button>
+      </div>`;
+
+    renderTable();
+  } catch (e) {
+    alert('Error filing claim: ' + e.message);
+  }
+}
+
+// ── RENDER FUNCTIONS ────────────────────────────────────────────────
+function renderAPIBanner(data) {
+  const el = document.getElementById('apiBanner');
+  if (!data) { el.innerHTML = ''; return; }
+  if (data.error) {
+    el.innerHTML = `<div class="api-banner error"><span><strong>❌ Server Error</strong> — ${data.error}</span></div>`;
+    return;
+  }
+
+  const ssOk = data.shipstation?.connected;
+  const upsOk = data.ups?.connected;
+
+  if (ssOk && upsOk) {
+    el.innerHTML = `<div class="api-banner success"><span><strong>✅ Connected</strong> — ShipStation + UPS APIs are live. Pulling real shipment data.</span></div>`;
+  } else {
+    const issues = [];
+    if (!ssOk) issues.push(`ShipStation: ${data.shipstation?.error || 'Not connected'}`);
+    if (!upsOk) issues.push(`UPS: ${data.ups?.error || 'Not connected'}`);
+    el.innerHTML = `<div class="api-banner warning"><span><strong>⚡ Partial Connection</strong> — ${issues.join(' · ')}</span></div>`;
+  }
+}
+
+function renderStats() {
+  const s = state.shipments;
+  document.getElementById('statFlagged').textContent = s.length;
+  document.getElementById('statValue').textContent = '$' + s.reduce((sum, x) => sum + (x.orderValue || 0), 0).toFixed(2);
+  document.getElementById('statExceptions').textContent = s.filter(x => x.upsStatus === 'Exception').length;
+  document.getElementById('statAvgDays').textContent = s.length ? Math.round(s.reduce((sum, x) => sum + x.daysInTransit, 0) / s.length) + 'd' : '—';
+
+  // Update filter counts
+  document.querySelector('[data-filter="all"] .filter-count').textContent = `(${s.length})`;
+  document.querySelector('[data-filter="intransit"] .filter-count').textContent = `(${s.filter(x => x.upsStatus === 'In Transit').length})`;
+  document.querySelector('[data-filter="exception"] .filter-count').textContent = `(${s.filter(x => x.upsStatus === 'Exception').length})`;
+  document.querySelector('[data-filter="returned"] .filter-count').textContent = `(${s.filter(x => x.upsStatus === 'Returned to Sender').length})`;
+}
+
+function renderTable() {
+  const el = document.getElementById('tableBody');
+
+  if (state.filtered.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div style="font-size:40px;margin-bottom:12px">📭</div><div style="font-size:15px;font-weight:600">${state.shipments.length === 0 ? 'No flagged shipments found' : 'No shipments match your filters'}</div></div>`;
+    return;
+  }
+
+  el.innerHTML = state.filtered.map(s => {
+    const isSelected = state.selected.has(s.id);
+    const claimStatus = state.claimStatuses[s.id];
+    const badgeClass = s.upsStatus === 'Exception' ? 'exception' : s.upsStatus === 'Returned to Sender' ? 'returned' : s.upsStatus === 'Delivered' ? 'delivered' : 'intransit';
+    const daysClass = s.daysInTransit >= 14 ? 'critical' : s.daysInTransit >= 7 ? 'warning' : 'ok';
+
+    return `
+      <div>
+        <div class="table-row ${isSelected ? 'selected' : ''}" onclick="toggleExpand('${s.id}')">
+          <div onclick="event.stopPropagation()">
+            <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleSelect('${s.id}')" style="width:16px;height:16px;cursor:pointer;accent-color:#1A1A2E">
+          </div>
+          <div>
+            <div style="font-weight:700">${s.orderNumber}</div>
+            <div style="font-size:11px;color:#ADB5BD;font-family:'DM Mono',monospace">${s.trackingNumber}</div>
+          </div>
+          <div>
+            <div style="font-weight:500;color:#495057">${s.customer?.name || 'N/A'}</div>
+            <div style="font-size:11px;color:#ADB5BD">${s.customer?.email || ''}</div>
+          </div>
+          <div>
+            <span class="badge badge-${claimStatus ? 'claimed' : badgeClass}">${claimStatus || s.upsStatus}</span>
+          </div>
+          <div style="font-weight:700;font-family:'DM Mono',monospace">$${(s.orderValue || 0).toFixed(2)}</div>
+          <div style="text-align:center"><span class="days-pill days-${daysClass}">${s.daysInTransit}d</span></div>
+          <div onclick="event.stopPropagation()">
+            ${claimStatus
+              ? '<span style="font-size:11px;color:#0A58CA;font-weight:600">✓ Filed</span>'
+              : `<button class="claim-btn" onclick="openClaimModal('${s.id}')">Claim</button>`
+            }
+          </div>
+          <div style="text-align:center;font-size:16px;color:#ADB5BD;transition:transform 0.2s" id="arrow-${s.id}">▾</div>
+        </div>
+        <div id="detail-${s.id}" style="display:none" class="expand-detail">
+          <div class="detail-grid">
+            <div>
+              <div class="detail-label">Shipping</div>
+              <div style="font-size:13px;color:#495057">
+                <div>Ship Date: <strong>${s.shipDate}</strong></div>
+                <div>Est. Delivery: <strong>${s.estimatedDelivery || 'Unknown'}</strong></div>
+                <div>Last Scan: <span style="font-size:12px">${s.upsLastScan || 'N/A'}</span></div>
+              </div>
+            </div>
+            <div>
+              <div class="detail-label">Items</div>
+              ${(s.items || []).map(item => `
+                <div style="font-size:13px;color:#495057;padding:2px 0">
+                  ${item.qty}x ${item.name} <span style="color:#ADB5BD">— $${(item.unitPrice || 0).toFixed(2)}</span>
+                </div>
+              `).join('') || '<div style="font-size:13px;color:#ADB5BD">No item details</div>'}
+            </div>
+            <div>
+              <div class="detail-label">Flag Reason</div>
+              <div style="font-size:13px;color:#842029;font-weight:600">${s.flagReason}</div>
+              ${s.upsException ? `<div style="font-size:12px;color:#6C757D;margin-top:4px">UPS Exception: ${s.upsException}</div>` : ''}
+              ${s.customer?.address ? `<div style="font-size:12px;color:#6C757D;margin-top:8px">📍 ${s.customer.address}</div>` : ''}
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  renderFooter();
+  updateBulkBtn();
+}
+
+function renderFooter() {
+  const claimed = Object.keys(state.claimStatuses);
+  const claimedValue = claimed.reduce((sum, id) => {
+    const s = state.shipments.find(x => x.id === id);
+    return sum + (s?.orderValue || 0);
+  }, 0);
+
+  document.getElementById('footerBar').innerHTML = `
+    <div>Showing ${state.filtered.length} of ${state.shipments.length} flagged shipments</div>
+    <div>Claims prepared: <strong style="color:#1A1A2E">${claimed.length}</strong> · Total value: <strong style="color:#1A1A2E">$${claimedValue.toFixed(2)}</strong></div>`;
+}
+
+// ── MODAL ───────────────────────────────────────────────────────────
+function openClaimModal(id) {
+  const s = state.shipments.find(x => x.id === id) || state.filtered.find(x => x.id === id);
+  if (!s) return;
+
+  const defaultType = s.upsException?.toLowerCase().includes('damage') ? 'damage' : 'lost';
+  const modal = document.getElementById('claimModal');
+  const content = document.getElementById('claimModalContent');
+
+  content.innerHTML = `
+    <div class="modal-header">
+      <div>
+        <h2 style="font-size:20px;font-weight:700;color:#1A1A2E">${state.mode === 'auto' ? 'Auto-Submit Claim' : 'Review & Submit Claim'}</h2>
+        <p style="margin:4px 0 0;font-size:13px;color:#6C757D">Order ${s.orderNumber} · ${s.trackingNumber}</p>
+      </div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-card">
+        <div class="info-card-label">Customer</div>
+        <div style="font-weight:600">${s.customer?.name || 'N/A'}</div>
+        <div style="color:#6C757D;font-size:13px">${s.customer?.email || ''}</div>
+        <div style="color:#6C757D;font-size:13px">${s.customer?.address || ''}</div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-label">Items</div>
+        ${(s.items || []).map(item => `
+          <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#1A1A2E">
+            <span>${item.qty}x ${item.name} <span style="color:#ADB5BD">(${item.sku})</span></span>
+            <span style="font-weight:600">$${(item.unitPrice || 0).toFixed(2)}</span>
+          </div>
+        `).join('') || '<div style="font-size:13px;color:#ADB5BD">No item details available</div>'}
+      </div>
+
+      <div style="margin-bottom:16px">
+        <label class="form-label">Claim Type</label>
+        <div class="claim-type-btns">
+          <button class="claim-type-btn ${defaultType === 'lost' ? 'active' : ''}" data-type="lost" onclick="selectClaimType(this)">📦 Lost Package</button>
+          <button class="claim-type-btn ${defaultType === 'damage' ? 'active' : ''}" data-type="damage" onclick="selectClaimType(this)">⚠️ Damaged</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom:16px">
+        <label class="form-label">Claim Amount ($)</label>
+        <input class="form-input" type="number" id="claimAmount" value="${(s.orderValue || 0).toFixed(2)}">
+      </div>
+
+      <div style="margin-bottom:24px">
+        <label class="form-label">Description</label>
+        <textarea class="form-textarea" id="claimDescription" rows="4">Package shipped on ${s.shipDate} via UPS (${s.trackingNumber}) has not been delivered. Last scan: ${s.upsLastScan || 'N/A'}. Order value: $${(s.orderValue || 0).toFixed(2)}. Requesting full reimbursement.</textarea>
+      </div>
+
+      <button class="submit-btn" onclick="fileClaim(${JSON.stringify(s).replace(/"/g, '&quot;')})">
+        ${state.mode === 'auto' ? 'Submit Claim to UPS' : 'Prepare Claim'}
+      </button>
+    </div>`;
+
+  modal.style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('claimModal').style.display = 'none';
+}
+
+function selectClaimType(btn) {
+  btn.parentElement.querySelectorAll('.claim-type-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// ── INTERACTIONS ────────────────────────────────────────────────────
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+}
+
+function setFilter(filter) {
+  state.filter = filter;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.filter === filter);
+  });
+  applyFilters();
+  renderTable();
+}
+
+function setSearch(term) {
+  state.search = term;
+  applyFilters();
+  renderTable();
+}
+
+function applyFilters() {
+  state.filtered = state.shipments.filter(s => {
+    const matchFilter = state.filter === 'all'
+      || (state.filter === 'intransit' && s.upsStatus === 'In Transit')
+      || (state.filter === 'exception' && s.upsStatus === 'Exception')
+      || (state.filter === 'returned' && s.upsStatus === 'Returned to Sender');
+    const term = state.search.toLowerCase();
+    const matchSearch = !term
+      || (s.orderNumber || '').toLowerCase().includes(term)
+      || (s.trackingNumber || '').toLowerCase().includes(term)
+      || (s.customer?.name || '').toLowerCase().includes(term);
+    return matchFilter && matchSearch;
+  });
+}
+
+function toggleSelect(id) {
+  if (state.selected.has(id)) state.selected.delete(id);
+  else state.selected.add(id);
+  renderTable();
+}
+
+function toggleSelectAll() {
+  const all = state.filtered.map(s => s.id);
+  if (state.selected.size === all.length) {
+    state.selected.clear();
+  } else {
+    all.forEach(id => state.selected.add(id));
+  }
+  renderTable();
+}
+
+function updateBulkBtn() {
+  const btn = document.getElementById('bulkBtn');
+  if (state.selected.size > 0) {
+    btn.style.display = 'inline-block';
+    btn.textContent = `File Claims (${state.selected.size})`;
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+function toggleExpand(id) {
+  const detail = document.getElementById(`detail-${id}`);
+  const arrow = document.getElementById(`arrow-${id}`);
+  if (!detail) return;
+  const isOpen = detail.style.display !== 'none';
+  detail.style.display = isOpen ? 'none' : 'block';
+  if (arrow) arrow.style.transform = isOpen ? 'rotate(0)' : 'rotate(180deg)';
+}
+
+async function bulkClaim() {
+  const ids = [...state.selected];
+  const claims = ids.map(id => {
+    const s = state.shipments.find(x => x.id === id);
+    return {
+      trackingNumber: s.trackingNumber,
+      shipDate: s.shipDate,
+      claimType: s.upsException?.toLowerCase().includes('damage') ? 'damage' : 'lost',
+      claimAmount: (s.orderValue || 0).toFixed(2),
+      description: `Lost/undelivered package ${s.trackingNumber}. Order ${s.orderNumber}. Value: $${(s.orderValue || 0).toFixed(2)}.`,
+    };
+  });
+
+  try {
+    const res = await fetch(`${API}/api/claims/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ claims }),
+    });
+    const data = await res.json();
+
+    data.results?.forEach(r => {
+      const shipment = state.shipments.find(s => s.trackingNumber === r.trackingNumber);
+      if (shipment) {
+        state.claimStatuses[shipment.id] = r.success ? 'Claim Filed' : 'Claim Prepared';
+      }
+    });
+
+    state.selected.clear();
+    renderTable();
+    alert(`Processed ${data.results?.length || 0} claims. Check the dashboard for status.`);
+  } catch (e) {
+    // Fallback: mark as prepared
+    ids.forEach(id => { state.claimStatuses[id] = 'Claim Prepared'; });
+    state.selected.clear();
+    renderTable();
+  }
+}
+
+// ── INIT ────────────────────────────────────────────────────────────
+(async function init() {
+  await checkAPIStatus();
+  await loadShipments();
+})();
+</script>
+
+</body>
+</html>
